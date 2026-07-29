@@ -882,6 +882,9 @@
     state.enemiesSpawned = 0; state.enemiesKilled = 0;
     state.waveActive = true; state.waveComplete = false;
 
+    // Play horn notification
+    playHornSound();
+
     const w = canvas.width, h = canvas.height;
     const cx = w / 2, cy = h / 2, margin = 80;
 
@@ -916,6 +919,72 @@
     for (let i = 0; i < config.strongCount; i++) { spawn('strong', delay); delay += 0.7 + Math.random() * 0.3; }
     for (let i = 0; i < config.bossCount; i++) { spawn('boss', delay); delay += 1.5; }
     $btnNextWave.classList.remove('show');
+  }
+
+  // ==================== AUDIO (Web Audio API) ====================
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {}
+    }
+    return audioCtx;
+  }
+
+  function playHornSound() {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+
+      // Horn: two ascending sawtooth tones with vibrato
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain1 = ctx.createGain();
+      const gain2 = ctx.createGain();
+      const vibrato = ctx.createOscillator();
+      const vibratoGain = ctx.createGain();
+
+      // Vibrato for realistic horn wobble
+      vibrato.type = 'sine';
+      vibrato.frequency.setValueAtTime(5, now);
+      vibratoGain.gain.setValueAtTime(12, now);
+      vibrato.connect(vibratoGain);
+      vibratoGain.connect(osc1.frequency);
+      vibratoGain.connect(osc2.frequency);
+
+      // First horn tone (lower)
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(220, now);
+      osc1.frequency.linearRampToValueAtTime(330, now + 0.25);
+
+      // Second horn tone (higher)
+      osc2.type = 'sawtooth';
+      osc2.frequency.setValueAtTime(277, now + 0.2);
+      osc2.frequency.linearRampToValueAtTime(440, now + 0.45);
+
+      // Envelope
+      gain1.gain.setValueAtTime(0, now);
+      gain1.gain.linearRampToValueAtTime(0.15, now + 0.03);
+      gain1.gain.setValueAtTime(0.15, now + 0.22);
+      gain1.gain.linearRampToValueAtTime(0, now + 0.35);
+
+      gain2.gain.setValueAtTime(0, now + 0.2);
+      gain2.gain.linearRampToValueAtTime(0.15, now + 0.23);
+      gain2.gain.setValueAtTime(0.15, now + 0.42);
+      gain2.gain.linearRampToValueAtTime(0, now + 0.6);
+
+      osc1.connect(gain1);
+      osc2.connect(gain2);
+      gain1.connect(ctx.destination);
+      gain2.connect(ctx.destination);
+
+      vibrato.start(now);
+      osc1.start(now);
+      osc2.start(now + 0.2);
+      vibrato.stop(now + 0.65);
+      osc1.stop(now + 0.4);
+      osc2.stop(now + 0.65);
+    } catch(e) {}
   }
 
   // ==================== PARTICLES ====================
