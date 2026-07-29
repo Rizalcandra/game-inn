@@ -1,0 +1,1938 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tower Defense Pro - HTML5 Game</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-dark: #0f0f1a;
+    --bg-panel: rgba(0, 0, 0, 0.65);
+    --border: rgba(255, 255, 255, 0.1);
+    --green: #22c55e;
+    --yellow: #facc15;
+    --red: #ef4444;
+    --orange: #f97316;
+    --purple: #a855f7;
+    --cyan: #06b6d4;
+    --white: #ffffff;
+    --gray: #9ca3af;
+  }
+
+  body {
+    background: var(--bg-dark);
+    color: var(--white);
+    font-family: 'Courier New', Courier, monospace;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* ===== HUD ===== */
+  .hud {
+    display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: 6px;
+    padding: 6px 10px;
+    background: var(--bg-panel);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    z-index: 10;
+  }
+  .hud-stats { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .hud-item { display: flex; align-items: center; gap: 5px; }
+  .hud-label { font-size: 10px; color: var(--gray); text-transform: uppercase; letter-spacing: 0.5px; }
+  .hud-value { font-size: 16px; font-weight: bold; }
+  .hud-value.score { color: var(--yellow); }
+  .hud-value.gold { color: #fde047; }
+  .hud-value.wave { color: var(--white); }
+  .hud-value.enemies { color: var(--red); }
+  .hud-value.towers { color: var(--cyan); }
+  .hud-buttons { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+
+  .btn {
+    padding: 5px 12px; border: none; border-radius: 6px;
+    font-family: inherit; font-size: 12px; font-weight: bold;
+    cursor: pointer; transition: background 0.2s, transform 0.1s; color: var(--white);
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-upgrade { background: #059669; }
+  .btn-upgrade:hover:not(:disabled) { background: #047857; }
+  .btn-pause { background: #4b5563; }
+  .btn-pause:hover:not(:disabled) { background: #6b7280; }
+  .btn-restart { background: #dc2626; }
+  .btn-restart:hover { background: #b91c1c; }
+  .btn-place { background: #0891b2; }
+  .btn-place:hover:not(:disabled) { background: #0e7490; }
+  .btn-place.active { background: var(--cyan); box-shadow: 0 0 12px rgba(6,182,212,0.5); }
+  .btn-reset-save { background: #7f1d1d; font-size: 10px; padding: 3px 8px; }
+  .btn-reset-save:hover { background: #991b1b; }
+
+  /* ===== HP BAR ===== */
+  .hp-bar-wrap {
+    display: flex; align-items: center; gap: 8px;
+    padding: 3px 10px; background: rgba(0,0,0,0.3);
+  }
+  .hp-label { font-size: 10px; color: var(--gray); white-space: nowrap; }
+  .hp-bar-outer { flex: 1; max-width: 300px; height: 10px; background: #1f2937; border-radius: 999px; overflow: hidden; }
+  .hp-bar-inner { height: 100%; border-radius: 999px; transition: width 0.3s, background 0.3s; }
+  .hp-text { font-size: 10px; color: var(--white); white-space: nowrap; }
+  .shield-badge {
+    font-size: 10px; color: var(--cyan); background: rgba(6,182,212,0.15);
+    padding: 1px 6px; border-radius: 4px; margin-left: 4px; display: none;
+  }
+
+  /* ===== GAME AREA ===== */
+  .game-area { flex: 1; position: relative; overflow: hidden; cursor: default; }
+  .game-area.placing { cursor: crosshair; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* ===== PANELS ===== */
+  .panel {
+    position: absolute; background: rgba(0,0,0,0.88);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; z-index: 20;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s;
+  }
+  .panel.hidden-right { transform: translateX(120%); opacity: 0; }
+  .panel.hidden-left  { transform: translateX(-120%); opacity: 0; }
+
+  .upgrade-panel { top: 10px; right: 10px; width: 260px; max-height: calc(100% - 20px); overflow-y: auto; }
+  .tower-shop-panel { top: 10px; left: 10px; width: 230px; }
+
+  .panel-title {
+    font-size: 13px; font-weight: bold; margin-bottom: 10px;
+    padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .panel-title .tag {
+    font-size: 9px; padding: 1px 6px; border-radius: 4px;
+    background: rgba(34,197,94,0.2); color: var(--green);
+  }
+
+  .upgrade-section { margin-bottom: 10px; }
+  .upgrade-section-title {
+    font-size: 10px; color: var(--gray); text-transform: uppercase;
+    letter-spacing: 1px; margin-bottom: 6px; margin-top: 4px;
+  }
+  .upgrade-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 5px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .upgrade-row:last-child { border-bottom: none; }
+  .upgrade-info .upgrade-name { font-size: 12px; color: var(--white); }
+  .upgrade-info .upgrade-level { font-size: 10px; color: var(--gray); }
+  .upgrade-info .upgrade-desc { font-size: 9px; color: rgba(255,255,255,0.35); margin-top: 1px; }
+
+  .btn-buy {
+    padding: 3px 8px; border: none; border-radius: 5px;
+    font-family: inherit; font-size: 11px; font-weight: bold;
+    cursor: pointer; color: var(--white); transition: background 0.2s, transform 0.1s;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .btn-buy:active { transform: scale(0.95); }
+  .btn-buy:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-buy.fr { background: #ca8a04; }
+  .btn-buy.fr:hover:not(:disabled) { background: #a16207; }
+  .btn-buy.dmg { background: #ea580c; }
+  .btn-buy.dmg:hover:not(:disabled) { background: #c2410c; }
+  .btn-buy.rng { background: #059669; }
+  .btn-buy.rng:hover:not(:disabled) { background: #047857; }
+  .btn-buy.shield { background: #0284c7; }
+  .btn-buy.shield:hover:not(:disabled) { background: #0369a1; }
+  .btn-buy.heal { background: #16a34a; }
+  .btn-buy.heal:hover:not(:disabled) { background: #15803d; }
+  .btn-buy.pierce { background: #dc2626; }
+  .btn-buy.pierce:hover:not(:disabled) { background: #b91c1c; }
+  .btn-buy.multi { background: #9333ea; }
+  .btn-buy.multi:hover:not(:disabled) { background: #7e22ce; }
+
+  .btn-close-panel {
+    width: 100%; margin-top: 8px; padding: 4px;
+    background: #4b5563; border: none; border-radius: 5px;
+    color: var(--white); font-family: inherit; font-size: 11px; cursor: pointer;
+  }
+  .btn-close-panel:hover { background: #6b7280; }
+
+  /* Tower shop item */
+  .tower-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px; margin-bottom: 6px;
+    background: rgba(255,255,255,0.04); border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .tower-icon {
+    width: 36px; height: 36px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .tower-details { flex: 1; }
+  .tower-details .tname { font-size: 12px; font-weight: bold; color: var(--white); }
+  .tower-details .tdesc { font-size: 9px; color: var(--gray); margin-top: 1px; }
+  .tower-details .tstats { font-size: 9px; color: rgba(255,255,255,0.4); margin-top: 2px; }
+
+  /* ===== NEXT WAVE BTN ===== */
+  .next-wave-btn {
+    position: absolute; bottom: 18px; left: 50%;
+    transform: translateX(-50%) scale(0); z-index: 20;
+    padding: 12px 24px; background: var(--green); color: var(--white);
+    font-family: inherit; font-size: 15px; font-weight: bold;
+    border: none; border-radius: 10px; cursor: pointer;
+    box-shadow: 0 0 25px rgba(34,197,94,0.35);
+    animation: pulse-btn 1.5s ease-in-out infinite;
+    transition: transform 0.3s; white-space: nowrap;
+  }
+  .next-wave-btn.show { transform: translateX(-50%) scale(1); }
+  @keyframes pulse-btn {
+    0%, 100% { box-shadow: 0 0 15px rgba(34,197,94,0.25); }
+    50% { box-shadow: 0 0 35px rgba(34,197,94,0.55); }
+  }
+
+  /* ===== SAVE BADGE ===== */
+  .save-badge {
+    font-size: 10px; color: var(--green);
+    display: flex; align-items: center; gap: 3px;
+  }
+  .save-badge.no-save { color: var(--gray); }
+
+  /* ===== RESPONSIVE ===== */
+  @media (max-width: 700px) {
+    .hud { padding: 4px 6px; gap: 3px; }
+    .hud-stats { gap: 8px; }
+    .hud-value { font-size: 13px; }
+    .hud-label { font-size: 9px; }
+    .btn { padding: 4px 8px; font-size: 11px; }
+    .upgrade-panel { width: 220px; padding: 10px; }
+    .tower-shop-panel { width: 190px; }
+  }
+
+  /* ===== HELP MODAL ===== */
+  .help-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(0,0,0,0.75); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .help-overlay.show { opacity: 1; pointer-events: auto; }
+  .help-modal {
+    background: #0f0f1a; border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 14px; padding: 0; width: 92vw; max-width: 620px;
+    max-height: 80vh; overflow-y: auto;
+    box-shadow: 0 0 60px rgba(0,0,0,0.5);
+    transform: translateY(20px) scale(0.97);
+    transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+  }
+  .help-overlay.show .help-modal { transform: translateY(0) scale(1); }
+  .help-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px 12px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    position: sticky; top: 0; background: #0f0f1a; z-index: 2;
+    border-radius: 14px 14px 0 0;
+  }
+  .help-header h2 { font-size: 16px; color: var(--white); margin: 0; }
+  .help-close {
+    background: rgba(255,255,255,0.08); border: none; color: var(--gray);
+    width: 28px; height: 28px; border-radius: 6px; cursor: pointer;
+    font-size: 16px; display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s;
+  }
+  .help-close:hover { background: rgba(255,255,255,0.15); color: var(--white); }
+  .help-body { padding: 16px 20px 20px; }
+  .help-section { margin-bottom: 18px; }
+  .help-section:last-child { margin-bottom: 0; }
+  .help-section-title {
+    font-size: 11px; font-weight: bold; color: var(--cyan);
+    text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 8px; padding-bottom: 4px;
+    border-bottom: 1px solid rgba(6,182,212,0.15);
+  }
+  .help-item {
+    display: flex; gap: 10px; padding: 6px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+  }
+  .help-item:last-child { border-bottom: none; }
+  .help-item-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; flex-shrink: 0;
+  }
+  .help-item-content { flex: 1; }
+  .help-item-name { font-size: 12px; font-weight: bold; color: var(--white); }
+  .help-item-desc { font-size: 10px; color: var(--gray); margin-top: 2px; line-height: 1.5; }
+  .help-item-desc b { color: rgba(255,255,255,0.7); font-weight: 600; }
+  .help-item-desc .gold { color: #fde047; }
+  .help-item-desc .green { color: #22c55e; }
+  .help-item-desc .red { color: #ef4444; }
+  .help-item-desc .cyan { color: var(--cyan); }
+  .help-item-desc .orange { color: #f97316; }
+  .help-item-desc .purple { color: #a855f7; }
+  .help-tip {
+    background: rgba(255,255,255,0.04); border-radius: 8px;
+    padding: 10px 14px; margin-top: 12px;
+    border-left: 3px solid var(--cyan);
+  }
+  .help-tip-title { font-size: 10px; font-weight: bold; color: var(--cyan); margin-bottom: 4px; }
+  .help-tip p { font-size: 10px; color: var(--gray); line-height: 1.6; margin: 0; }
+  .btn-help { background: #4b5563; }
+  .btn-help:hover { background: #6b7280; }
+
+  @media (max-width: 700px) {
+    .help-modal { width: 96vw; max-height: 85vh; }
+    .help-body { padding: 12px 14px 16px; }
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<!-- HUD -->
+<div class="hud">
+  <div class="hud-stats">
+    <div class="hud-item">
+      <span class="hud-label">Wave</span>
+      <span class="hud-value wave" id="hudWave">1</span>
+    </div>
+    <div class="hud-item">
+      <span class="hud-label">Skor</span>
+      <span class="hud-value score" id="hudScore">0</span>
+    </div>
+    <div class="hud-item">
+      <span class="hud-label">Gold</span>
+      <span class="hud-value gold" id="hudGold">0</span>
+    </div>
+    <div class="hud-item">
+      <span class="hud-label">Musuh</span>
+      <span class="hud-value enemies" id="hudEnemies">0</span>
+    </div>
+    <div class="hud-item">
+      <span class="hud-label">Tower</span>
+      <span class="hud-value towers" id="hudTowers">1</span>
+    </div>
+    <div class="hud-item" id="saveIndicator">
+      <span class="save-badge no-save" id="saveBadge">No Save</span>
+    </div>
+  </div>
+  <div class="hud-buttons">
+    <button class="btn btn-place" id="btnPlace">Place Tower</button>
+    <button class="btn btn-upgrade" id="btnUpgrade">Upgrade</button>
+    <button class="btn btn-pause" id="btnPause">Jeda</button>
+    <button class="btn btn-restart" id="btnRestart">Main Lagi</button>
+    <button class="btn btn-help" id="btnHelp" title="Bantuan">Help</button>
+    <button class="btn btn-reset-save" id="btnResetSave" title="Hapus semua save">Reset Save</button>
+  </div>
+</div>
+
+<!-- Tower HP -->
+<div class="hp-bar-wrap">
+  <span class="hp-label">TOWER HP</span>
+  <div class="hp-bar-outer">
+    <div class="hp-bar-inner" id="hpBar"></div>
+  </div>
+  <span class="hp-text" id="hpText">100/100</span>
+  <span class="shield-badge" id="shieldBadge">Shield Active</span>
+</div>
+
+<!-- Game Canvas -->
+<div class="game-area" id="gameArea">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Upgrade Panel -->
+  <div class="panel upgrade-panel hidden-right" id="upgradePanel">
+    <div class="panel-title">
+      UPGRADE TOWER
+      <span class="tag" id="upgradeSaveTag">SAVED</span>
+    </div>
+
+    <!-- Basic Upgrades -->
+    <div class="upgrade-section">
+      <div class="upgrade-section-title">Basic Upgrade</div>
+      <div class="upgrade-row">
+        <div class="upgrade-info">
+          <div class="upgrade-name">Kecepatan Tembak</div>
+          <div class="upgrade-level" id="lvlFR">Lv 1.0</div>
+        </div>
+        <button class="btn-buy fr" id="buyFR">Gold 50</button>
+      </div>
+      <div class="upgrade-row">
+        <div class="upgrade-info">
+          <div class="upgrade-name">Damage</div>
+          <div class="upgrade-level" id="lvlDMG">Lv 1.0</div>
+        </div>
+        <button class="btn-buy dmg" id="buyDMG">Gold 40</button>
+      </div>
+      <div class="upgrade-row">
+        <div class="upgrade-info">
+          <div class="upgrade-name">Jarak Tembak</div>
+          <div class="upgrade-level" id="lvlRNG">Lv 1.0</div>
+        </div>
+        <button class="btn-buy rng" id="buyRNG">Gold 30</button>
+      </div>
+    </div>
+
+    <!-- Special Upgrades -->
+    <div class="upgrade-section">
+      <div class="upgrade-section-title">Special Upgrade</div>
+      <div class="upgrade-row">
+        <div class="upgrade-info">
+          <div class="upgrade-name">Shield</div>
+          <div class="upgrade-level" id="lvlShield">Lv 0</div>
+          <div class="upgrade-desc">Kurangi damage ke tower</div>
+        </div>
+        <button class="btn-buy shield" id="buyShield">Gold 80</button>
+      </div>
+      <div class="upgrade-row">
+        <div class="upgrade-info">
+          <div class="upgrade-name">Health Regen</div>
+          <div class="upgrade-level" id="lvlHeal">Lv 0</div>
+          <div class="upgrade-desc">Tower pulih HP per detik</div>
+        </div>
+        <button class="btn-buy heal" id="buyHeal">Gold 60</button>
+      </div>
+      <div class="upgrade-row">
+        <div class="upgrade-info">
+          <div class="upgrade-name">Piercing</div>
+          <div class="upgrade-level" id="lvlPierce">Lv 0/3</div>
+          <div class="upgrade-desc">Peluru tembus +1 musuh per Lv (Max Lv 3)</div>
+        </div>
+        <button class="btn-buy pierce" id="buyPierce">Gold 100</button>
+      </div>
+      <div class="upgrade-row">
+        <div class="upgrade-info">
+          <div class="upgrade-name">Multi Shot</div>
+          <div class="upgrade-level" id="lvlMulti">Lv 0/3</div>
+          <div class="upgrade-desc">Tembak beberapa peluru sekaligus (Max Lv 3)</div>
+        </div>
+        <button class="btn-buy multi" id="buyMulti">Gold 120</button>
+      </div>
+    </div>
+
+    <button class="btn-close-panel" id="closeUpgrade">Tutup</button>
+  </div>
+
+  <!-- Tower Shop Panel -->
+  <div class="panel tower-shop-panel hidden-left" id="towerShop">
+    <div class="panel-title">TOWER SHOP</div>
+
+    <div class="tower-item">
+      <div class="tower-icon" style="background:rgba(34,197,94,0.2);">🔫</div>
+      <div class="tower-details">
+        <div class="tname">Machine Gun</div>
+        <div class="tdesc">Tembak cepat, damage rendah</div>
+        <div class="tstats">DMG:1 | SPD:Fast | RNG:150</div>
+        <div class="tstats" id="mgCount" style="color:#22c55e;">Dimiliki: 0 (+25%/beli)</div>
+      </div>
+      <button class="btn-buy rng" id="buyTowerMG">Gold 60</button>
+    </div>
+
+    <div class="tower-item">
+      <div class="tower-icon" style="background:rgba(234,88,12,0.2);">💣</div>
+      <div class="tower-details">
+        <div class="tname">Cannon</div>
+        <div class="tdesc">Area damage, tembak lambat</div>
+        <div class="tstats">DMG:4 | SPD:Slow | RNG:180</div>
+        <div class="tstats" id="cannonCount" style="color:#f97316;">Dimiliki: 0 (+25%/beli)</div>
+      </div>
+      <button class="btn-buy dmg" id="buyTowerCannon">Gold 100</button>
+    </div>
+
+    <div class="tower-item">
+      <div class="tower-icon" style="background:rgba(168,85,247,0.2);">❄</div>
+      <div class="tower-details">
+        <div class="tname">Freeze Tower</div>
+        <div class="tdesc">Slowdown musuh, damage rendah</div>
+        <div class="tstats">DMG:1 | SPD:Med | RNG:160</div>
+        <div class="tstats" id="freezeCount" style="color:#67e8f9;">Dimiliki: 0 (+25%/beli)</div>
+      </div>
+      <button class="btn-buy shield" id="buyTowerFreeze">Gold 80</button>
+    </div>
+
+    <button class="btn-close-panel" id="closeShop">Tutup</button>
+  </div>
+
+  <!-- Next Wave Button -->
+  <button class="next-wave-btn" id="btnNextWave">Mulai Wave 2</button>
+</div>
+
+  <!-- Help Modal -->
+  <div class="help-overlay" id="helpOverlay">
+    <div class="help-modal">
+      <div class="help-header">
+        <h2>Tower Defense Pro - Bantuan</h2>
+        <button class="help-close" id="helpClose">X</button>
+      </div>
+      <div class="help-body">
+
+        <!-- Tentang Game -->
+        <div class="help-section">
+          <div class="help-section-title">Tentang Game</div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(34,197,94,0.15);">🏰</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Tower Defense Pro</div>
+              <div class="help-item-desc">Pertahankan tower pusat dari gelombang musuh yang menyerang dari segala arah. Musuh bergerak menuju tower terdekat. Bunuh mereka sebelum mereka menghancurkan tower-mu!</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(250,204,21,0.15);">💰</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Gold & Skor</div>
+              <div class="help-item-desc"><span class="gold">Gold</span> didapat dari membunuh musuh. Gunakan untuk membeli upgrade dan tower tambahan. <span class="orange">Skor</span> menunjukkan performa bermain-mu. Bonus gold diberikan setiap selesai wave.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Musuh -->
+        <div class="help-section">
+          <div class="help-section-title">Jenis Musuh</div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(239,68,68,0.15);">🔴</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Musuh Lemah (Weak)</div>
+              <div class="help-item-desc">HP rendah, speed sedang. Muncul dari wave 1. Memberikan <span class="gold">5 gold</span> dan <span class="orange">10 skor</span>. Jumlah meningkat setiap wave (<b>5 x wave</b>).</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(249,115,22,0.15);">🟠</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Musuh Kuat (Strong)</div>
+              <div class="help-item-desc">HP tinggi, speed lambat. Muncul dari wave 3. Memberikan <span class="gold">15 gold</span> dan <span class="orange">30 skor</span>. Damage ke tower lebih besar.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(168,85,247,0.15);">🟣</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Boss</div>
+              <div class="help-item-desc">HP sangat tinggi, speed paling lambat. Muncul dari wave 5. Memberikan <span class="gold">40 gold</span> dan <span class="orange">100 skor</span>. Damage ke tower sangat besar!</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(255,255,255,0.05);">📈</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Scaling HP</div>
+              <div class="help-item-desc">HP musuh meningkat setiap wave sebesar <b>+18%</b> per wave. Semakin lama bermain, semakin kuat musuh-musuhnya!</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Jenis Tower -->
+        <div class="help-section">
+          <div class="help-section-title">Jenis Tower</div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(34,197,94,0.15);">🏰</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Main Tower (Pusat)</div>
+              <div class="help-item-desc">Tower utama di tengah layar. Tidak bisa dihancurkan secara permanen, tapi HP-nya bisa habis. <span class="red">Jika HP habis = Game Over!</span> Bisa di-upgrade melalui panel Upgrade.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(34,197,94,0.15);">🔫</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Machine Gun</div>
+              <div class="help-item-desc">Tembak sangat cepat, damage per peluru rendah. Cocok untuk musuh lemah. Range: <b>150</b>. Harga awal: <span class="gold">60 gold</span>. <span class="cyan">+25% harga per pembelian</span>.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(234,88,12,0.15);">💣</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Cannon</div>
+              <div class="help-item-desc">Tembak lambat tapi damage tinggi. Punya <b>Area Splash</b> - merusak musuh di sekitar target saat musuh mati. Range: <b>180</b>. Harga: <span class="gold">100 gold</span>.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(168,85,247,0.15);">❄</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Freeze Tower</div>
+              <div class="help-item-desc">Melambatkan musuh yang terkena sebesar <b>60%</b> selama <b>2 detik</b>. Damage rendah. Sangat berguna untuk mengontrol gerakan musuh. Range: <b>160</b>. Harga: <span class="gold">80 gold</span>.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Basic Upgrade -->
+        <div class="help-section">
+          <div class="help-section-title">Basic Upgrade</div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(202,138,4,0.15);">⚡</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Kecepatan Tembak (Fire Rate)</div>
+              <div class="help-item-desc">Meningkatkan kecepatan tembakan main tower. Semakin tinggi level, semakin cepat peluru ditembakkan. Upgrade ini juga mempengaruhi kecepatan multi-shot.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(234,88,12,0.15);">💥</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Damage</div>
+              <div class="help-item-desc">Meningkatkan damage setiap peluru yang ditembakkan main tower. Efektif melawan musuh bertahan tinggi di wave tinggi.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(5,150,105,0.15);">🎯</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Jarak Tembak (Range)</div>
+              <div class="help-item-desc">Memperbesar jangkauan tembakan main tower. Berguna untuk menembak musuh sebelum mereka terlalu dekat.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Special Upgrade -->
+        <div class="help-section">
+          <div class="help-section-title">Special Upgrade</div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(2,132,199,0.15);">🛡</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Shield</div>
+              <div class="help-item-desc">Mengurangi damage yang diterima tower dari musuh. Setiap level mengurangi <b>15%</b> damage (max <b>85%</b> reduction di Lv 5). Sangat penting agar tower tidak cepat hancur.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(22,163,74,0.15);">💚</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Health Regen</div>
+              <div class="help-item-desc">Tower memulihkan HP secara otomatis setiap detik. Jumlah regen tergantung level. Berguna untuk recovery setelah serangan musuh.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(220,38,38,0.15);">🔱</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Piercing</div>
+              <div class="help-item-desc">Peluru menembus musuh dan terus melaju mengenai musuh lain di belakangnya. <b>Lv 1</b> = tembus 1 musuh ekstra, <b>Lv 2</b> = 2 ekstra, <b>Lv 3</b> = 3 ekstra. Max Lv 3. Bullet bergerak lurus dan tidak tracking.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(147,51,234,0.15);">🔱</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Multi Shot</div>
+              <div class="help-item-desc">Tower menembak beberapa peluru sekaligus ke target berbeda. <b>Lv 1</b> = 2 peluru, <b>Lv 2</b> = 3 peluru, <b>Lv 3</b> = 4 peluru. Setiap peluru menarget musuh berbeda yang terdekat. Max Lv 3.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cara Bermain -->
+        <div class="help-section">
+          <div class="help-section-title">Cara Bermain</div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(34,197,94,0.15);">1️⃣</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Langkah 1 - Upgrade Tower</div>
+              <div class="help-item-desc">Klik tombol <b>Upgrade</b> untuk membuka panel upgrade. Gunakan gold untuk meningkatkan kecepatan tembak, damage, jarak, atau beli special upgrade.</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(6,182,212,0.15);">2️⃣</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Langkah 2 - Tempatkan Tower</div>
+              <div class="help-item-desc">Klik <b>Place Tower</b> untuk membuka Tower Shop. Pilih jenis tower, lalu klik di area permainan untuk menempatkannya. Jangan terlalu dekat dengan tower lain!</div>
+            </div>
+          </div>
+          <div class="help-item">
+            <div class="help-item-icon" style="background:rgba(250,204,21,0.15);">3️⃣</div>
+            <div class="help-item-content">
+              <div class="help-item-name">Langkah 3 - Bertahan</div>
+              <div class="help-item-desc">Musuh datang otomatis tiap wave. Klik <b>Mulai Wave</b> untuk memulai wave berikutnya lebih cepat. Setiap wave memberikan bonus gold!</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tips -->
+        <div class="help-section">
+          <div class="help-section-title">Tips & Strategi</div>
+          <div class="help-tip">
+            <div class="help-tip-title">Save System</div>
+            <p>Upgrade yang kamu beli <b>tetap tersimpan</b> setelah Game Over! Gunakan gold yang dikumpulkan untuk upgrade bertahap. Upgrade yang persisten: <span class="green">Fire Rate, Damage, Range, Shield, Heal, Piercing, Multi Shot</span>.</p>
+          </div>
+          <div class="help-tip">
+            <div class="help-tip-title">Cost Escalation</div>
+            <p>Setiap tower yang kamu beli <b>meningkatkan harga tower tersebut sebesar +25%</b>. Misal Machine Gun pertama 60 gold, kedua 75 gold, ketiga 94 gold, dst. Rencanakan pembelian dengan bijak!</p>
+          </div>
+          <div class="help-tip">
+            <div class="help-tip-title">Gold Management</div>
+            <p>Di <b>wave 1-2</b>, gold drop dikurangi 40%. Di <b>wave 3-4</b>, dikurangi 20%. Dari <b>wave 5+</b>, full gold. Jangan boros di awal, fokus upgrade basic dulu.</p>
+          </div>
+          <div class="help-tip">
+            <div class="help-tip-title">Tower Placement</div>
+            <p>Tempatkan tower tambahan dengan strategis - sebar di area yang berbeda agar range-nya mencakup lebih banyak area. <span class="cyan">Freeze tower</span> bagus di jalur musuh, <span class="orange">Cannon</span> bagus saat musuh berkerumun.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+<script>
+// ============================================================
+// TOWER DEFENSE PRO — Save System, Multi Tower, Special Upgrades
+// ============================================================
+(function () {
+  'use strict';
+
+  // ==================== DOM ====================
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const $area = document.getElementById('gameArea');
+  const $hudWave = document.getElementById('hudWave');
+  const $hudScore = document.getElementById('hudScore');
+  const $hudGold = document.getElementById('hudGold');
+  const $hudEnemies = document.getElementById('hudEnemies');
+  const $hudTowers = document.getElementById('hudTowers');
+  const $hpBar = document.getElementById('hpBar');
+  const $hpText = document.getElementById('hpText');
+  const $shieldBadge = document.getElementById('shieldBadge');
+  const $saveBadge = document.getElementById('saveBadge');
+  const $upgradeSaveTag = document.getElementById('upgradeSaveTag');
+  const $upgradePanel = document.getElementById('upgradePanel');
+  const $towerShop = document.getElementById('towerShop');
+  const $btnPlace = document.getElementById('btnPlace');
+  const $btnUpgrade = document.getElementById('btnUpgrade');
+  const $btnPause = document.getElementById('btnPause');
+  const $btnRestart = document.getElementById('btnRestart');
+  const $btnHelp = document.getElementById('btnHelp');
+  const $helpOverlay = document.getElementById('helpOverlay');
+  const $helpClose = document.getElementById('helpClose');
+  const $btnResetSave = document.getElementById('btnResetSave');
+  const $btnNextWave = document.getElementById('btnNextWave');
+  const $closeUpgrade = document.getElementById('closeUpgrade');
+  const $closeShop = document.getElementById('closeShop');
+  const $buyFR = document.getElementById('buyFR');
+  const $buyDMG = document.getElementById('buyDMG');
+  const $buyRNG = document.getElementById('buyRNG');
+  const $buyShield = document.getElementById('buyShield');
+  const $buyHeal = document.getElementById('buyHeal');
+  const $buyPierce = document.getElementById('buyPierce');
+  const $buyMulti = document.getElementById('buyMulti');
+  const $buyTowerMG = document.getElementById('buyTowerMG');
+  const $buyTowerCannon = document.getElementById('buyTowerCannon');
+  const $buyTowerFreeze = document.getElementById('buyTowerFreeze');
+  const $lvlFR = document.getElementById('lvlFR');
+  const $lvlDMG = document.getElementById('lvlDMG');
+  const $lvlRNG = document.getElementById('lvlRNG');
+  const $lvlShield = document.getElementById('lvlShield');
+  const $lvlHeal = document.getElementById('lvlHeal');
+  const $lvlPierce = document.getElementById('lvlPierce');
+  const $lvlMulti = document.getElementById('lvlMulti');
+
+  // ==================== SAVE SYSTEM ====================
+  const SAVE_KEY = 'td_pro_save';
+
+  // Upgrades that persist across game overs
+  const PERSIST_KEYS = ['towerFireRate','towerDamage','towerRange','shieldLevel','healLevel','pierceLevel','multiLevel','towersBought'];
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch(e) {}
+    return null;
+  }
+
+  function writeSave(upgrades) {
+    try {
+      const data = {};
+      for (const k of PERSIST_KEYS) data[k] = upgrades[k];
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    } catch(e) {}
+  }
+
+  function clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch(e) {}
+    $saveBadge.textContent = 'No Save';
+    $saveBadge.className = 'save-badge no-save';
+    $upgradeSaveTag.textContent = 'NOT SAVED';
+  }
+
+  // ==================== MAX UPGRADE CAPS ====================
+  const MAX_PIERCE_LEVEL = 3;
+  const MAX_MULTI_LEVEL = 3;
+
+  function applySave(s) {
+    if (!s) return;
+    for (var i = 0; i < PERSIST_KEYS.length; i++) {
+      var k = PERSIST_KEYS[i];
+      if (s[k] !== undefined && s[k] !== null && typeof s[k] === 'number' && isFinite(s[k])) {
+        state[k] = s[k];
+      }
+    }
+    // Clamp saved levels to current max caps (in case max was lowered)
+    state.pierceLevel = Math.min(state.pierceLevel || 0, MAX_PIERCE_LEVEL);
+    state.multiLevel = Math.min(state.multiLevel || 0, MAX_MULTI_LEVEL);
+    // Ensure numeric values are valid
+    state.towerFireRate = Math.max(0.1, state.towerFireRate || 1);
+    state.towerDamage = Math.max(0.1, state.towerDamage || 1);
+    state.towerRange = Math.max(0.1, state.towerRange || 1);
+    $saveBadge.textContent = 'Save Loaded';
+    $saveBadge.className = 'save-badge';
+    $upgradeSaveTag.textContent = 'SAVED';
+  }
+
+  // ==================== TOWER DEFINITIONS ====================
+  const TOWER_TYPES = {
+    main:    { name: 'Main Tower',   fireRate: 0.45, damage: 1, range: 200, color: '#22c55e', radius: 24, bulletColor: '#facc15', bulletSpeed: 6 },
+    mg:      { name: 'Machine Gun',  fireRate: 0.18, damage: 0.8, range: 150, color: '#4ade80', radius: 16, bulletColor: '#86efac', bulletSpeed: 8 },
+    cannon:  { name: 'Cannon',       fireRate: 0.9,  damage: 4,   range: 180, color: '#f97316', radius: 20, bulletColor: '#fb923c', bulletSpeed: 4, splash: 50 },
+    freeze:  { name: 'Freeze',       fireRate: 0.5,  damage: 0.8, range: 160, color: '#67e8f9', radius: 16, bulletColor: '#a5f3fc', bulletSpeed: 5, slow: 0.4, slowDur: 2 },
+  };
+
+  const TOWER_BASE_COSTS = { mg: 60, cannon: 100, freeze: 80 };
+  const TOWER_COST_MULT = 1.25; // +25% per purchase
+  function getTowerCost(type) {
+    const base = TOWER_BASE_COSTS[type];
+    const count = (state.towersBought[type] || 0);
+    return Math.floor(base * Math.pow(TOWER_COST_MULT, count));
+  }
+
+  // ==================== GAME STATE ====================
+  let state, animFrame = 0, lastTime = 0, idSeq = 0, uiTimer = 0, currentDt = 0;
+  let placingMode = false;
+  let placingType = null;
+  let placeGhost = { x: 0, y: 0, valid: false };
+
+  function createInitialState() {
+    return {
+      enemies: [], bullets: [], particles: [], floatingTexts: [],
+      towers: [], // { x, y, type, angle, cooldown, hp, maxHp, placed: true }
+      towerAngle: 0,
+      towerHp: 100, towerMaxHp: 100,
+      score: 0, wave: 0,
+      waveActive: false, waveComplete: false,
+      enemiesSpawned: 0, enemiesKilled: 0, totalWaveEnemies: 0,
+      gameOver: false, paused: false,
+      shootingCooldown: 0,
+      waveCountdown: 3,
+      gold: 0,
+      // Persisted upgrades
+      towerFireRate: 1.0,
+      towerDamage: 1.0,
+      towerRange: 1.0,
+      shieldLevel: 0,
+      healLevel: 0,
+      pierceLevel: 0,
+      multiLevel: 0,
+      towersBought: { mg: 0, cannon: 0, freeze: 0 },
+      // Runtime
+      screenShake: 0, towerPulse: 0,
+      nextWaveTimer: 0, showUpgrade: false, showShop: false,
+    };
+  }
+
+  // ==================== INIT ====================
+  state = createInitialState();
+  const saved = loadSave();
+  if (saved) applySave(saved);
+  else { $saveBadge.textContent = 'No Save'; $saveBadge.className = 'save-badge no-save'; }
+
+  // ==================== WAVE CONFIG ====================
+  function getWaveConfig(wave) {
+    return {
+      weakCount: 5 * wave,
+      strongCount: Math.max(0, Math.floor((wave - 2) * 1)),
+      bossCount: wave >= 5 ? Math.floor((wave - 4) * 1) : 0,
+    };
+  }
+
+  // ==================== SPAWN WAVE ====================
+  function spawnWave() {
+    state.wave++;
+    const config = getWaveConfig(state.wave);
+    state.totalWaveEnemies = config.weakCount + config.strongCount + config.bossCount;
+    state.enemiesSpawned = 0; state.enemiesKilled = 0;
+    state.waveActive = true; state.waveComplete = false;
+
+    const w = canvas.width, h = canvas.height;
+    const cx = w / 2, cy = h / 2, margin = 80;
+
+    function spawn(type, delay) {
+      const side = Math.floor(Math.random() * 4);
+      let x = 0, y = 0;
+      switch (side) {
+        case 0: x = Math.random() * w; y = -margin; break;
+        case 1: x = w + margin; y = Math.random() * h; break;
+        case 2: x = Math.random() * w; y = h + margin; break;
+        case 3: x = -margin; y = Math.random() * h; break;
+      }
+      const cfgs = {
+        weak:   { hp: 3,  speed: 0.9,  radius: 12, color: '#ef4444', stroke: '#dc2626' },
+        strong: { hp: 8,  speed: 0.55, radius: 18, color: '#f97316', stroke: '#ea580c' },
+        boss:   { hp: 25, speed: 0.3,  radius: 28, color: '#a855f7', stroke: '#9333ea' },
+      };
+      const c = cfgs[type];
+      const hpMul = 1 + (state.wave - 1) * 0.18;
+      const hp = Math.ceil(c.hp * hpMul);
+      state.enemies.push({
+        id: idSeq++, x, y, hp, maxHp: hp, speed: c.speed, type,
+        radius: c.radius, color: c.color, stroke: c.stroke,
+        spawnDelay: delay, spawned: false, flashTimer: 0,
+        angle: Math.atan2(cy - y, cx - x), wobble: 0,
+        slowTimer: 0, slowFactor: 1,
+      });
+    }
+
+    let delay = 0.5;
+    for (let i = 0; i < config.weakCount; i++) { spawn('weak', delay); delay += 0.35 + Math.random() * 0.15; }
+    for (let i = 0; i < config.strongCount; i++) { spawn('strong', delay); delay += 0.7 + Math.random() * 0.3; }
+    for (let i = 0; i < config.bossCount; i++) { spawn('boss', delay); delay += 1.5; }
+    $btnNextWave.classList.remove('show');
+  }
+
+  // ==================== PARTICLES ====================
+  function createParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 1 + Math.random() * 4;
+      const life = 0.3 + Math.random() * 0.5;
+      state.particles.push({
+        x, y, vx: Math.cos(a)*s, vy: Math.sin(a)*s,
+        life, maxLife: life, color, radius: 1.5 + Math.random() * 3,
+      });
+    }
+  }
+
+  function addFloatingText(x, y, text, color) {
+    state.floatingTexts.push({ x, y, text, color, life: 1.2, vy: -1.2 });
+  }
+
+  // ==================== TOWER PLACEMENT ====================
+  function canPlaceTower(px, py) {
+    const w = canvas.width, h = canvas.height, cx = w/2, cy = h/2;
+    // Not too close to center (main tower)
+    if (Math.hypot(px - cx, py - cy) < 70) return false;
+    // Not too close to edge
+    if (px < 40 || px > w - 40 || py < 40 || py > h - 40) return false;
+    // Not too close to other towers
+    for (const t of state.towers) {
+      if (Math.hypot(px - t.x, py - t.y) < 50) return false;
+    }
+    return true;
+  }
+
+  function placeTower(type) {
+    if (!placingMode || !placingType) return;
+    if (!canPlaceTower(placeGhost.x, placeGhost.y)) return;
+    const cost = getTowerCost(placingType);
+    if (state.gold < cost) return;
+
+    state.gold -= cost;
+    const tdef = TOWER_TYPES[placingType];
+    state.towers.push({
+      x: placeGhost.x, y: placeGhost.y,
+      type: placingType,
+      angle: 0, cooldown: 0,
+      hp: tdef.radius * 3, maxHp: tdef.radius * 3,
+      placed: true, pulse: 0,
+    });
+    createParticles(placeGhost.x, placeGhost.y, tdef.color, 12);
+    addFloatingText(placeGhost.x, placeGhost.y - 25, `-${cost}`, '#ef4444');
+  }
+
+  // ==================== SHOOTING LOGIC (shared by all towers) ====================
+  function towerShoot(tower, tdef, dt, isMain) {
+    var fr = tdef.fireRate / (isMain ? state.towerFireRate : 1);
+    var dmg = tdef.damage * (isMain ? state.towerDamage : 1);
+    var range = tdef.range * (isMain ? state.towerRange : 1);
+    var bSpd = tdef.bulletSpeed;
+    var pierce = Math.min(isMain ? state.pierceLevel : 0, MAX_PIERCE_LEVEL);
+    var multi = Math.min(isMain ? state.multiLevel : 0, MAX_MULTI_LEVEL);
+
+    // Bullet cap to prevent freeze
+    if (state.bullets.length > 100) return;
+
+    tower.cooldown -= dt;
+    if (tower.cooldown > 0) return;
+    tower.pulse = Math.max(0, tower.pulse - dt * 3);
+
+    var alive = state.enemies.filter(function(e) { return e.spawned && e.hp > 0; });
+    if (alive.length === 0) return;
+
+    // Sort by distance
+    var tx = tower.x, ty = tower.y;
+    var withDist = alive.map(function(e) {
+      return { e: e, dist: Math.hypot(e.x - tx, e.y - ty) };
+    }).filter(function(d) { return d.dist < range; }).sort(function(a, b) { return a.dist - b.dist; });
+
+    if (withDist.length === 0) return;
+
+    // Multi-shot: fire at multiple closest targets (each appears once in sorted list)
+    var shots = 1 + multi;
+    var targets = withDist.slice(0, shots);
+
+    // Create bullets
+    var newBullets = [];
+    for (var ti = 0; ti < targets.length; ti++) {
+      var target = targets[ti].e;
+      var angle = Math.atan2(target.y - ty, target.x - tx);
+      tower.angle = angle;
+      tower.pulse = 1;
+
+      newBullets.push({
+        id: idSeq++,
+        x: tx + Math.cos(angle) * (isMain ? 30 : tdef.radius),
+        y: ty + Math.sin(angle) * (isMain ? 30 : tdef.radius),
+        targetId: target.id,
+        speed: bSpd, damage: dmg,
+        radius: isMain ? 4 : (tdef.type === 'cannon' ? 6 : 3),
+        color: tdef.bulletColor, trail: [], alive: true,
+        // Direction for piercing bullets (straight line travel)
+        dirX: Math.cos(angle), dirY: Math.sin(angle),
+        pierce: pierce,
+        pierceHits: 0,
+        pierceMax: pierce > 0 ? pierce + 1 : 0,
+        hitIds: {},
+        splash: tdef.splash || 0,
+        slow: tdef.slow || 0,
+        slowDur: tdef.slowDur || 0,
+        towerType: tower.type,
+      });
+    }
+    // Muzzle flash particles
+    if (newBullets.length > 0) {
+      createParticles(tx, ty, tdef.bulletColor, Math.min(3, newBullets.length));
+      for (var bi = 0; bi < newBullets.length; bi++) state.bullets.push(newBullets[bi]);
+    }
+    tower.cooldown = fr;
+  }
+
+  function resizeCanvas() {
+    try {
+      var parent = canvas.parentElement;
+      var w = parent.clientWidth || window.innerWidth;
+      var h = parent.clientHeight || (window.innerHeight - 80);
+      if (h < 200) h = Math.max(200, window.innerHeight - 80);
+      w = Math.floor(w);
+      h = Math.floor(h);
+      if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+    } catch(e) {
+      if (canvas.width < 100) canvas.width = window.innerWidth;
+      if (canvas.height < 100) canvas.height = Math.max(200, window.innerHeight - 80);
+    }
+  }
+
+  // ==================== GAME LOOP ====================
+  function gameLoop(timestamp) {
+    try {
+      resizeCanvas();
+      if (lastTime === 0) lastTime = timestamp;
+      var dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+      lastTime = timestamp;
+      currentDt = dt;
+      if (!state.paused && !state.gameOver) update(dt);
+      draw();
+    } catch(err) {
+      console.error('Game loop error:', err);
+    }
+    animFrame = requestAnimationFrame(gameLoop);
+  }
+
+  // ==================== UPDATE ====================
+  function update(dt) {
+    const w = canvas.width, h = canvas.height, cx = w/2, cy = h/2;
+
+    // Wave countdown
+    if (state.wave === 0 && !state.waveActive) {
+      state.waveCountdown -= dt;
+      if (state.waveCountdown <= 0) spawnWave();
+    }
+    // Auto next wave
+    if (state.waveComplete) {
+      state.nextWaveTimer -= dt;
+      if (state.nextWaveTimer <= 0) spawnWave();
+    }
+
+    // Spawn enemies
+    for (const e of state.enemies) {
+      if (!e.spawned) { e.spawnDelay -= dt; if (e.spawnDelay <= 0) e.spawned = true; }
+    }
+
+    // Health regen
+    if (state.healLevel > 0 && state.towerHp < state.towerMaxHp) {
+      state.towerHp = Math.min(state.towerMaxHp, state.towerHp + state.healLevel * 0.5 * dt);
+    }
+
+    // Update enemies
+    for (const e of state.enemies) {
+      if (!e.spawned || e.hp <= 0) continue;
+
+      // Slow timer
+      if (e.slowTimer > 0) {
+        e.slowTimer -= dt;
+        if (e.slowTimer <= 0) e.slowFactor = 1;
+      }
+
+      // Find nearest tower to move toward
+      let targetX = cx, targetY = cy;
+      let closestDist = Infinity;
+      // Check main tower
+      let d = Math.hypot(cx - e.x, cy - e.y);
+      if (d < closestDist) { targetX = cx; targetY = cy; closestDist = d; }
+      // Check sub-towers
+      for (const t of state.towers) {
+        d = Math.hypot(t.x - e.x, t.y - e.y);
+        if (d < closestDist) { targetX = t.x; targetY = t.y; closestDist = d; }
+      }
+
+      const dx = targetX - e.x, dy = targetY - e.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0) {
+        e.angle = Math.atan2(dy, dx);
+        const spd = e.speed * e.slowFactor * (60 * dt);
+        e.x += (dx / dist) * spd;
+        e.y += (dy / dist) * spd;
+      }
+
+      e.wobble += dt * 5;
+      e.flashTimer = Math.max(0, e.flashTimer - dt);
+
+      // Check collision with main tower
+      const mainR = 26;
+      if (Math.hypot(cx - e.x, cy - e.y) < mainR + e.radius) {
+        let dmg = e.type === 'weak' ? 8 : e.type === 'strong' ? 15 : 30;
+        // Shield reduction
+        if (state.shieldLevel > 0) {
+          const reduction = Math.min(0.85, state.shieldLevel * 0.15);
+          dmg = Math.ceil(dmg * (1 - reduction));
+          createParticles(e.x, e.y, '#06b6d4', 5);
+        }
+        state.towerHp -= dmg;
+        e.hp = 0;
+        createParticles(e.x, e.y, '#ef4444', 18);
+        state.screenShake = 0.3;
+        if (state.towerHp <= 0) {
+          state.towerHp = 0; state.gameOver = true;
+          createParticles(cx, cy, '#22c55e', 50);
+          createParticles(cx, cy, '#facc15', 30);
+          // Save on game over
+          writeSave(state);
+          $saveBadge.textContent = 'Auto Saved';
+          $saveBadge.className = 'save-badge';
+        }
+      }
+
+      // Check collision with sub-towers
+      for (const t of state.towers) {
+        if (t.hp <= 0) continue;
+        const tdef = TOWER_TYPES[t.type];
+        if (Math.hypot(t.x - e.x, t.y - e.y) < tdef.radius + e.radius) {
+          let dmg = e.type === 'weak' ? 5 : e.type === 'strong' ? 10 : 20;
+          t.hp -= dmg;
+          e.hp = 0;
+          createParticles(e.x, e.y, tdef.color, 10);
+          if (t.hp <= 0) {
+            createParticles(t.x, t.y, '#ef4444', 20);
+            addFloatingText(t.x, t.y - 20, 'DESTROYED', '#ef4444');
+          }
+          break;
+        }
+      }
+    }
+
+    // Main tower shooting
+    const mainTower = { x: cx, y: cy, angle: state.towerAngle, cooldown: state.shootingCooldown, pulse: state.towerPulse };
+    towerShoot(mainTower, TOWER_TYPES.main, dt, true);
+    state.towerAngle = mainTower.angle;
+    state.shootingCooldown = mainTower.cooldown;
+    state.towerPulse = mainTower.pulse;
+
+    // Sub-tower shooting
+    for (const t of state.towers) {
+      if (t.hp <= 0) continue;
+      towerShoot(t, TOWER_TYPES[t.type], dt, false);
+    }
+
+    // Update bullets
+    var w2 = canvas.width, h2 = canvas.height;
+    for (var bi = 0; bi < state.bullets.length; bi++) {
+      var b = state.bullets[bi];
+      if (!b.alive) continue;
+
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 8) b.trail.shift();
+
+      // Check collision with ALL enemies along bullet's path
+      for (var ei = 0; ei < state.enemies.length; ei++) {
+        var e = state.enemies[ei];
+        if (!e.spawned || e.hp <= 0) continue;
+        // Skip enemies already hit by this piercing bullet
+        if (b.pierceMax > 0 && b.hitIds[e.id]) continue;
+        var edist = Math.hypot(e.x - b.x, e.y - b.y);
+        if (edist < e.radius + b.radius + 2) {
+          // HIT this enemy
+          e.hp -= b.damage;
+          e.flashTimer = 0.12;
+          if (state.particles.length < 200) createParticles(b.x, b.y, b.color, 2);
+          // Slow effect
+          if (b.slow > 0 && e.hp > 0) {
+            e.slowFactor = b.slow;
+            e.slowTimer = b.slowDur;
+          }
+          if (e.hp <= 0) killEnemy(e);
+          // Splash on kill
+          if (b.splash > 0 && e.hp <= 0) applySplash(b, b.x, b.y);
+          // Track hit for piercing bullets
+          if (b.pierceMax > 0) b.hitIds[e.id] = true;
+          // Piercing: increment hit counter
+          b.pierceHits++;
+          if (b.pierceHits >= b.pierceMax) {
+            b.alive = false;
+          }
+          // Non-piercing: stop after one hit
+          if (b.pierceMax <= 0) break;
+          // Piercing: continue checking more enemies in same frame
+        }
+      }
+
+      if (!b.alive) continue;
+
+      // Move bullet
+      // Piercing bullets: travel in a straight line (dirX/dirY)
+      // Normal bullets: home toward target
+      var spd = b.speed * (60 * dt);
+      if (b.pierceMax > 0) {
+        // Piercing: straight line travel
+        b.x += b.dirX * spd;
+        b.y += b.dirY * spd;
+      } else {
+        // Normal: homing toward target
+        var target = null;
+        for (var fi = 0; fi < state.enemies.length; fi++) {
+          var fe = state.enemies[fi];
+          if (fe.id === b.targetId && fe.spawned && fe.hp > 0) { target = fe; break; }
+        }
+        if (target) {
+          var dx = target.x - b.x, dy = target.y - b.y;
+          var dist = Math.hypot(dx, dy);
+          if (dist > 0 && dist < 12) {
+            // Reached target but missed collision check (rare edge case)
+            target.hp -= b.damage;
+            target.flashTimer = 0.12;
+            createParticles(b.x, b.y, b.color, 4);
+            if (b.slow > 0 && target.hp > 0) {
+              target.slowFactor = b.slow;
+              target.slowTimer = b.slowDur;
+            }
+            if (target.hp <= 0) killEnemy(target);
+            if (b.splash > 0) applySplash(b, b.x, b.y);
+            b.alive = false;
+          } else if (dist > 0) {
+            b.x += (dx / dist) * spd;
+            b.y += (dy / dist) * spd;
+          }
+        } else {
+          // Target gone — continue in last known direction
+          b.x += b.dirX * spd;
+          b.y += b.dirY * spd;
+        }
+      }
+
+      // Destroy if way off screen
+      if (b.x < -100 || b.x > w2 + 100 || b.y < -100 || b.y > h2 + 100) {
+        b.alive = false;
+      }
+    }
+
+    // Remove dead enemies during wave to prevent performance issues at high waves
+    state.enemies = state.enemies.filter(e => !(e.spawned && e.hp <= 0));
+    // Cleanup bullets, particles, floating texts
+    state.bullets = state.bullets.filter(b => b.alive);
+    // Hard cap bullets to prevent freeze
+    if (state.bullets.length > 200) state.bullets.splice(0, state.bullets.length - 200);
+    // Cap particles to prevent lag
+    state.particles = state.particles.filter(p => { p.x += p.vx; p.y += p.vy; p.vx *= 0.94; p.vy *= 0.94; p.life -= dt; return p.life > 0; });
+    if (state.particles.length > 250) state.particles.splice(0, state.particles.length - 250);
+    state.floatingTexts = state.floatingTexts.filter(ft => { ft.y += ft.vy; ft.life -= dt; return ft.life > 0; });
+    if (state.floatingTexts.length > 30) state.floatingTexts.splice(0, state.floatingTexts.length - 30);
+    state.towers = state.towers.filter(t => t.hp > 0);
+    state.screenShake = Math.max(0, state.screenShake - dt * 2);
+
+    // Wave check
+    if (state.waveActive && !state.waveComplete) {
+      const allSpawned = state.enemies.every(e => e.spawned);
+      const alive = state.enemies.filter(e => e.spawned && e.hp > 0).length;
+      if (allSpawned && alive === 0) {
+        state.waveComplete = true; state.waveActive = false;
+        state.nextWaveTimer = 4;
+        const bonus = 20 + state.wave * 10;
+        state.gold += bonus;
+        addFloatingText(cx, cy - 60, `Wave Bonus +${bonus}`, '#22c55e');
+        state.enemies = [];
+        $btnNextWave.textContent = `Mulai Wave ${state.wave + 1}`;
+        $btnNextWave.classList.add('show');
+        // Mid-wave save
+        writeSave(state);
+        $saveBadge.textContent = 'Saved';
+        $saveBadge.className = 'save-badge';
+      }
+    }
+
+    // Update UI
+    uiTimer += dt;
+    if (uiTimer > 0.08) { uiTimer = 0; updateUI(); }
+  }
+
+  function killEnemy(e) {
+    // Early game gold reduction: less gold in first few waves
+    const wave = state.wave;
+    const earlyPenalty = wave <= 2 ? 0.6 : wave <= 4 ? 0.8 : 1.0;
+    const goldReward = Math.max(1, Math.floor((e.type === 'weak' ? 5 : e.type === 'strong' ? 15 : 40) * earlyPenalty));
+    const scoreReward = e.type === 'weak' ? 10 : e.type === 'strong' ? 30 : 100;
+    state.gold += goldReward;
+    state.score += scoreReward;
+    state.enemiesKilled++;
+    createParticles(e.x, e.y, e.color, 22);
+    addFloatingText(e.x, e.y - 20, `+${goldReward}`, '#fde047');
+    addFloatingText(e.x, e.y - 35, `+${scoreReward}`, '#facc15');
+  }
+
+  function applySplash(b, sx, sy) {
+    for (const e of state.enemies) {
+      if (!e.spawned || e.hp <= 0 || e.id === b.targetId) continue;
+      if (Math.hypot(e.x - sx, e.y - sy) < b.splash) {
+        e.hp -= b.damage * 0.5;
+        e.flashTimer = 0.12;
+        if (e.hp <= 0) killEnemy(e);
+      }
+    }
+    createParticles(sx, sy, '#f97316', 15);
+  }
+
+  // ==================== DRAW ====================
+  function draw() {
+    const w = canvas.width, h = canvas.height, cx = w/2, cy = h/2;
+    const range = 200 * state.towerRange;
+
+    ctx.save();
+    // Screen shake
+    if (state.screenShake > 0) {
+      const s = state.screenShake * 8;
+      ctx.translate((Math.random()-0.5)*s, (Math.random()-0.5)*s);
+    }
+
+    // Background
+    ctx.fillStyle = '#0f0f1a';
+    ctx.fillRect(0, 0, w, h);
+
+    // Grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.025)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 50) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+    for (let y = 0; y < h; y += 50) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+
+    // Ground gradient
+    const gg = ctx.createRadialGradient(cx,cy,0, cx,cy, Math.max(w,h)*0.5);
+    gg.addColorStop(0, 'rgba(34,197,94,0.03)');
+    gg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Range circles (sub-towers)
+    for (const t of state.towers) {
+      if (t.hp <= 0) continue;
+      const tdef = TOWER_TYPES[t.type];
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, tdef.range, 0, Math.PI * 2);
+      ctx.strokeStyle = tdef.color + '20';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 8]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = tdef.color + '05';
+      ctx.fill();
+    }
+
+    // Main range
+    if (!state.gameOver) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, range, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(34,197,94,0.1)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([5,10]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(34,197,94,0.02)';
+      ctx.fill();
+    }
+
+    // Particles
+    for (const p of state.particles) {
+      ctx.globalAlpha = p.life / p.maxLife;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * (0.5 + (p.life/p.maxLife)*0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Enemies
+    for (const e of state.enemies) {
+      if (!e.spawned || e.hp <= 0) continue;
+      drawEnemy(e);
+    }
+
+    // Bullets
+    for (const b of state.bullets) {
+      if (!b.alive) continue;
+      for (let i = 0; i < b.trail.length; i++) {
+        ctx.globalAlpha = (i+1)/b.trail.length * 0.4;
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(b.trail[i].x, b.trail[i].y, b.radius * (i/b.trail.length)*0.8, 0, Math.PI*2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Glow
+      const bg = ctx.createRadialGradient(b.x,b.y,0, b.x,b.y, b.radius*4);
+      bg.addColorStop(0, b.color + '50');
+      bg.addColorStop(1, b.color + '00');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(b.x,b.y, b.radius*4, 0, Math.PI*2); ctx.fill();
+      // Body
+      ctx.fillStyle = b.color;
+      ctx.beginPath(); ctx.arc(b.x,b.y, b.radius, 0, Math.PI*2); ctx.fill();
+      // Piercing indicator: show remaining pierce hits
+      if (b.pierceMax > 0) {
+        var remaining = b.pierceMax - b.pierceHits;
+        ctx.strokeStyle = remaining > 1 ? '#fff' : '#ff6b6b';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(b.x,b.y, b.radius+2, 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 8px Courier New';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(remaining, b.x, b.y + b.radius + 8);
+      }
+    }
+
+    // Sub-towers
+    for (const t of state.towers) {
+      if (t.hp <= 0) continue;
+      drawSubTower(t);
+    }
+
+    // Main tower
+    drawMainTower(cx, cy);
+
+    // Placement ghost
+    if (placingMode && placingType) {
+      const tdef = TOWER_TYPES[placingType];
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = placeGhost.valid ? tdef.color : '#ef4444';
+      ctx.beginPath();
+      ctx.arc(placeGhost.x, placeGhost.y, tdef.radius + 4, 0, Math.PI * 2);
+      ctx.fill();
+      // Range preview
+      ctx.beginPath();
+      ctx.arc(placeGhost.x, placeGhost.y, tdef.range, 0, Math.PI * 2);
+      ctx.strokeStyle = placeGhost.valid ? tdef.color + '60' : '#ef444480';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 6]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+
+    // Floating texts
+    for (const ft of state.floatingTexts) {
+      ctx.globalAlpha = Math.min(1, ft.life * 2);
+      ctx.fillStyle = ft.color;
+      ctx.font = 'bold 13px Courier New';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Wave countdown
+    if (state.wave === 0 && !state.waveActive && !state.gameOver) {
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = 'bold 22px Courier New';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(`Wave 1 dimulai dalam ${Math.ceil(state.waveCountdown)}`, cx, cy - 90);
+      ctx.fillStyle = 'rgba(255,255,255,0.4)';
+      ctx.font = '13px Courier New';
+      ctx.fillText('Beli tower tambahan dari Tower Shop!', cx, cy - 68);
+    }
+
+    // Wave complete
+    if (state.waveComplete && !state.gameOver) {
+      ctx.fillStyle = '#22c55e';
+      ctx.font = 'bold 20px Courier New';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(`Wave ${state.wave} Selesai!`, cx, cy - 90);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.font = '13px Courier New';
+      ctx.fillText(`Wave ${state.wave+1} dalam ${Math.ceil(state.nextWaveTimer)}s...`, cx, cy - 70);
+    }
+
+    // Game Over
+    if (state.gameOver) {
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ef4444';
+      ctx.font = 'bold 48px Courier New';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('GAME OVER', cx, cy - 55);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '20px Courier New';
+      ctx.fillText(`Skor Akhir: ${state.score}`, cx, cy);
+      ctx.fillText(`Wave Tercapai: ${state.wave}`, cx, cy + 28);
+      ctx.fillStyle = var_cyan();
+      ctx.font = '14px Courier New';
+      ctx.fillText('Upgrade tersimpan! Klik "Main Lagi" untuk lanjut', cx, cy + 65);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.font = '12px Courier New';
+      ctx.fillText('Upgrade persisten: Fire Rate, Damage, Range, Shield, Heal, Piercing, Multi', cx, cy + 88);
+    }
+
+    // Paused
+    if (state.paused && !state.gameOver) {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 36px Courier New';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('DIJEDA', cx, cy);
+    }
+
+    ctx.restore();
+  }
+
+  function var_cyan() { return '#06b6d4'; }
+
+  function drawEnemy(e) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+
+    // Slow indicator
+    if (e.slowTimer > 0) {
+      ctx.fillStyle = 'rgba(103,232,249,0.15)';
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(0, e.radius*0.8, e.radius*0.8, e.radius*0.3, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    // Glow
+    const glow = ctx.createRadialGradient(0,0, e.radius*0.3, 0,0, e.radius*2.5);
+    glow.addColorStop(0, e.color + '30');
+    glow.addColorStop(1, e.color + '00');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(0,0, e.radius*2.5, 0, Math.PI*2); ctx.fill();
+
+    // Body
+    ctx.fillStyle = e.flashTimer > 0 ? '#ffffff' : e.color;
+
+    if (e.type === 'boss') {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI/3)*i - Math.PI/2;
+        const r = e.radius * (1 + Math.sin(e.wobble + i)*0.05);
+        const px = Math.cos(a)*r, py = Math.sin(a)*r;
+        i === 0 ? ctx.moveTo(px,py) : ctx.lineTo(px,py);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = e.stroke; ctx.lineWidth = 2.5; ctx.stroke();
+    } else if (e.type === 'strong') {
+      ctx.beginPath();
+      ctx.moveTo(0,-e.radius); ctx.lineTo(e.radius*0.85,0);
+      ctx.lineTo(0,e.radius); ctx.lineTo(-e.radius*0.85,0);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = e.stroke; ctx.lineWidth = 2; ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(0,0,e.radius,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = e.stroke; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+
+    // Eyes
+    const eo = e.radius * 0.35;
+    const er = e.type === 'boss' ? e.radius*0.12 : e.radius*0.15;
+    const lx = Math.cos(e.angle)*eo*0.4, ly = Math.sin(e.angle)*eo*0.4;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(-eo*0.5, -eo*0.2, er*1.5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(eo*0.5, -eo*0.2, er*1.5, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.arc(-eo*0.5+lx, -eo*0.2+ly, er, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(eo*0.5+lx, -eo*0.2+ly, er, 0, Math.PI*2); ctx.fill();
+
+    // HP bar
+    const bw = e.radius * 2.2, bh = 4, by = -e.radius - 12;
+    const hr = e.hp / e.maxHp;
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    roundRect(ctx, -bw/2-1, by-1, bw+2, bh+2, 2); ctx.fill();
+    ctx.fillStyle = hr > 0.5 ? '#22c55e' : hr > 0.25 ? '#eab308' : '#ef4444';
+    roundRect(ctx, -bw/2, by, bw*hr, bh, 1.5); ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawMainTower(cx, cy) {
+    ctx.save(); ctx.translate(cx, cy);
+
+    // Pulse
+    if (state.towerPulse > 0) {
+      ctx.globalAlpha = state.towerPulse * 0.3;
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath(); ctx.arc(0,0, 35 + (1-state.towerPulse)*10, 0, Math.PI*2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Shield visual
+    if (state.shieldLevel > 0 && !state.gameOver) {
+      const sr = 32 + state.shieldLevel * 3;
+      ctx.beginPath(); ctx.arc(0,0,sr, 0, Math.PI*2);
+      ctx.strokeStyle = 'rgba(6,182,212,0.25)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = 'rgba(6,182,212,0.04)'; ctx.fill();
+    }
+
+    // Base glow
+    const bg = ctx.createRadialGradient(0,0,8, 0,0,50);
+    bg.addColorStop(0, 'rgba(34,197,94,0.25)'); bg.addColorStop(1, 'rgba(34,197,94,0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(0,0,50,0,Math.PI*2); ctx.fill();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(0,22,20,6,0,0,Math.PI*2); ctx.fill();
+
+    // Base
+    ctx.fillStyle = '#1f2937';
+    ctx.beginPath(); ctx.arc(0,0,24,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3; ctx.stroke();
+
+    // Inner
+    ctx.fillStyle = '#111827';
+    ctx.beginPath(); ctx.arc(0,0,18,0,Math.PI*2); ctx.fill();
+
+    // Barrel
+    ctx.save(); ctx.rotate(state.towerAngle);
+    ctx.fillStyle = '#4b5563';
+    roundRect(ctx, 8,-5,26,10,3); ctx.fill();
+    ctx.fillStyle = '#6b7280';
+    ctx.fillRect(10,-4,22,2); ctx.fillRect(10,2,22,2);
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.arc(34,0,5,0,Math.PI*2); ctx.fill();
+    const mg = ctx.createRadialGradient(34,0,0,34,0,10);
+    mg.addColorStop(0,'rgba(251,191,36,0.4)'); mg.addColorStop(1,'rgba(251,191,36,0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath(); ctx.arc(34,0,10,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+
+    // Multi-shot indicators
+    if (state.multiLevel > 0) {
+      ctx.fillStyle = 'rgba(168,85,247,0.4)';
+      for (let i = 0; i < state.multiLevel; i++) {
+        const a = (Math.PI * 2 / (state.multiLevel + 1)) * (i + 1);
+        ctx.beginPath();
+        ctx.arc(Math.cos(a)*15, Math.sin(a)*15, 3, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+
+    // Center orb
+    const og = ctx.createRadialGradient(0,0,0,0,0,8);
+    og.addColorStop(0,'#4ade80'); og.addColorStop(0.6,'#22c55e'); og.addColorStop(1,'#15803d');
+    ctx.fillStyle = og;
+    ctx.beginPath(); ctx.arc(0,0,6,0,Math.PI*2); ctx.fill();
+
+    // HP ring
+    const hr = state.towerHp / state.towerMaxHp;
+    ctx.beginPath();
+    ctx.arc(0,0,28, -Math.PI/2, -Math.PI/2 + Math.PI*2*hr);
+    ctx.strokeStyle = hr > 0.5 ? '#22c55e' : hr > 0.25 ? '#eab308' : '#ef4444';
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawSubTower(t) {
+    const tdef = TOWER_TYPES[t.type];
+    ctx.save(); ctx.translate(t.x, t.y);
+
+    // Pulse
+    if (t.pulse > 0) {
+      ctx.globalAlpha = t.pulse * 0.25;
+      ctx.fillStyle = tdef.color;
+      ctx.beginPath(); ctx.arc(0,0, tdef.radius + 8, 0, Math.PI*2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Glow
+    const g = ctx.createRadialGradient(0,0,0,0,0, tdef.radius*2);
+    g.addColorStop(0, tdef.color + '30'); g.addColorStop(1, tdef.color + '00');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0,0, tdef.radius*2,0,Math.PI*2); ctx.fill();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(0, tdef.radius*0.6, tdef.radius*0.7, tdef.radius*0.2, 0, 0, Math.PI*2); ctx.fill();
+
+    // Base
+    ctx.fillStyle = '#1a1a2e';
+    ctx.beginPath(); ctx.arc(0,0, tdef.radius,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = tdef.color; ctx.lineWidth = 2; ctx.stroke();
+
+    // Barrel
+    ctx.save(); ctx.rotate(t.angle);
+    ctx.fillStyle = '#4b5563';
+    roundRect(ctx, tdef.radius*0.3, -3, tdef.radius*0.8, 6, 2); ctx.fill();
+    ctx.fillStyle = tdef.bulletColor;
+    ctx.beginPath(); ctx.arc(tdef.radius*1.1, 0, 3, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+
+    // Center
+    ctx.fillStyle = tdef.color;
+    ctx.beginPath(); ctx.arc(0,0, 4,0,Math.PI*2); ctx.fill();
+
+    // HP bar
+    const hr = t.hp / t.maxHp;
+    if (hr < 1) {
+      const bw = tdef.radius * 2, bh = 3, by = -tdef.radius - 8;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(-bw/2, by, bw, bh);
+      ctx.fillStyle = hr > 0.5 ? '#22c55e' : '#eab308';
+      ctx.fillRect(-bw/2, by, bw*hr, bh);
+    }
+
+    // Type label
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.font = '8px Courier New';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText(tdef.name, 0, tdef.radius + 6);
+
+    ctx.restore();
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y, x+w,y+r);
+    ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h, x+w-r,y+h);
+    ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h, x,y+h-r);
+    ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y, x+r,y);
+    ctx.closePath();
+  }
+
+  // ==================== UI ====================
+  function updateUI() {
+    $hudWave.textContent = state.wave || 1;
+    $hudScore.textContent = state.score;
+    $hudGold.textContent = state.gold;
+    const alive = state.enemies.filter(e => e.spawned && e.hp > 0).length;
+    const unspawned = state.enemies.filter(e => !e.spawned).length;
+    $hudEnemies.textContent = alive + unspawned;
+    $hudTowers.textContent = 1 + state.towers.filter(t => t.hp > 0).length;
+
+    const hr = state.towerHp / state.towerMaxHp;
+    $hpBar.style.width = `${hr*100}%`;
+    $hpBar.style.background = hr > 0.5 ? '#22c55e' : hr > 0.25 ? '#eab308' : '#ef4444';
+    $hpText.textContent = `${Math.ceil(state.towerHp)}/${state.towerMaxHp}`;
+    $shieldBadge.style.display = state.shieldLevel > 0 ? 'inline' : 'none';
+    $shieldBadge.textContent = state.shieldLevel > 0 ? `Shield Lv${state.shieldLevel}` : '';
+
+    // Upgrade costs
+    const frC = Math.floor(50 * state.towerFireRate);
+    const dmC = Math.floor(40 * state.towerDamage);
+    const rnC = Math.floor(30 * state.towerRange);
+    const shC = Math.floor(80 * (state.shieldLevel + 1));
+    const heC = Math.floor(60 * (state.healLevel + 1));
+    const piC = Math.floor(100 * (state.pierceLevel + 1));
+    const muC = Math.floor(120 * (state.multiLevel + 1));
+
+    $buyFR.textContent = `Gold ${frC}`; $buyFR.disabled = state.gold < frC;
+    $buyDMG.textContent = `Gold ${dmC}`; $buyDMG.disabled = state.gold < dmC;
+    $buyRNG.textContent = `Gold ${rnC}`; $buyRNG.disabled = state.gold < rnC;
+    $buyShield.textContent = `Gold ${shC}`; $buyShield.disabled = state.gold < shC;
+    $buyHeal.textContent = `Gold ${heC}`; $buyHeal.disabled = state.gold < heC;
+    $buyPierce.textContent = state.pierceLevel >= MAX_PIERCE_LEVEL ? 'MAX' : `Gold ${piC}`; $buyPierce.disabled = state.gold < piC || state.pierceLevel >= MAX_PIERCE_LEVEL;
+    $buyMulti.textContent = state.multiLevel >= MAX_MULTI_LEVEL ? 'MAX' : `Gold ${muC}`; $buyMulti.disabled = state.gold < muC || state.multiLevel >= MAX_MULTI_LEVEL;
+
+    $lvlFR.textContent = `Lv ${state.towerFireRate.toFixed(1)}`;
+    $lvlDMG.textContent = `Lv ${state.towerDamage.toFixed(1)}`;
+    $lvlRNG.textContent = `Lv ${state.towerRange.toFixed(1)}`;
+    $lvlShield.textContent = `Lv ${state.shieldLevel}`;
+    $lvlHeal.textContent = `Lv ${state.healLevel}`;
+    $lvlPierce.textContent = `Lv ${state.pierceLevel}/${MAX_PIERCE_LEVEL}`;
+    $lvlMulti.textContent = `Lv ${state.multiLevel}/${MAX_MULTI_LEVEL}`;
+
+    // Tower shop costs (with escalation)
+    const frzC = getTowerCost('freeze');
+    const mgC = getTowerCost('mg');
+    const cnC = getTowerCost('cannon');
+    $buyTowerMG.textContent = `Gold ${mgC}`; $buyTowerMG.disabled = state.gold < mgC;
+    $buyTowerCannon.textContent = `Gold ${cnC}`; $buyTowerCannon.disabled = state.gold < cnC;
+    $buyTowerFreeze.textContent = `Gold ${frzC}`; $buyTowerFreeze.disabled = state.gold < frzC;
+    // Show tower counts
+    document.getElementById('mgCount').textContent = `Dimiliki: ${state.towersBought.mg || 0} (+25%/beli)`;
+    document.getElementById('cannonCount').textContent = `Dimiliki: ${state.towersBought.cannon || 0} (+25%/beli)`;
+    document.getElementById('freezeCount').textContent = `Dimiliki: ${state.towersBought.freeze || 0} (+25%/beli)`;
+
+    // Place button
+    $btnPlace.disabled = !placingMode ? false : true;
+  }
+
+  // ==================== EVENTS ====================
+  $btnPause.addEventListener('click', () => {
+    if (state.gameOver) return;
+    state.paused = !state.paused;
+    $btnPause.textContent = state.paused ? 'Lanjut' : 'Jeda';
+  });
+
+  $btnRestart.addEventListener('click', () => {
+    // Save current upgrades before restart
+    writeSave(state);
+    state = createInitialState();
+    lastTime = 0;
+    const saved = loadSave();
+    if (saved) applySave(saved);
+    $btnPause.textContent = 'Jeda';
+    $btnNextWave.classList.remove('show');
+    placingMode = false; placingType = null;
+    $area.classList.remove('placing');
+    $btnPlace.classList.remove('active');
+    $btnPlace.textContent = 'Place Tower';
+    updateUI();
+  });
+
+  $btnResetSave.addEventListener('click', () => {
+    if (!confirm('Hapus semua upgrade yang tersimpan?')) return;
+    clearSave();
+    // Also reset current
+    state.towerFireRate = 1; state.towerDamage = 1; state.towerRange = 1;
+    state.shieldLevel = 0; state.healLevel = 0; state.pierceLevel = 0; state.multiLevel = 0;
+    state.towersBought = { mg: 0, cannon: 0, freeze: 0 };
+    updateUI();
+  });
+
+  // Help modal
+  $btnHelp.addEventListener('click', () => {
+    $helpOverlay.classList.add('show');
+    if (!state.paused && !state.gameOver) {
+      state.paused = true;
+      $btnPause.textContent = 'Lanjut';
+    }
+  });
+  $helpClose.addEventListener('click', () => {
+    $helpOverlay.classList.remove('show');
+  });
+  $helpOverlay.addEventListener('click', (e) => {
+    if (e.target === $helpOverlay) {
+      $helpOverlay.classList.remove('show');
+    }
+  });
+
+  // Upgrade panel
+  $btnUpgrade.addEventListener('click', () => {
+    state.showUpgrade = !state.showUpgrade;
+    $upgradePanel.classList.toggle('hidden-right', !state.showUpgrade);
+    if (state.showUpgrade) { state.showShop = false; $towerShop.classList.add('hidden-left'); }
+  });
+  $closeUpgrade.addEventListener('click', () => {
+    state.showUpgrade = false;
+    $upgradePanel.classList.add('hidden-right');
+  });
+
+  // Tower shop
+  $btnPlace.addEventListener('click', () => {
+    state.showShop = !state.showShop;
+    $towerShop.classList.toggle('hidden-left', !state.showShop);
+    if (state.showShop) { state.showUpgrade = false; $upgradePanel.classList.add('hidden-right'); }
+  });
+  $closeShop.addEventListener('click', () => {
+    state.showShop = false;
+    $towerShop.classList.add('hidden-left');
+    exitPlacingMode();
+  });
+
+  // Buy upgrades
+  $buyFR.addEventListener('click', () => { const c = Math.floor(50*state.towerFireRate); if (state.gold>=c) { state.gold-=c; state.towerFireRate=Math.round((state.towerFireRate+0.3)*10)/10; writeSave(state); $saveBadge.textContent='Saved'; $saveBadge.className='save-badge'; }});
+  $buyDMG.addEventListener('click', () => { const c = Math.floor(40*state.towerDamage); if (state.gold>=c) { state.gold-=c; state.towerDamage=Math.round((state.towerDamage+0.3)*10)/10; writeSave(state); $saveBadge.textContent='Saved'; $saveBadge.className='save-badge'; }});
+  $buyRNG.addEventListener('click', () => { const c = Math.floor(30*state.towerRange); if (state.gold>=c) { state.gold-=c; state.towerRange=Math.round((state.towerRange+0.2)*10)/10; writeSave(state); $saveBadge.textContent='Saved'; $saveBadge.className='save-badge'; }});
+  $buyShield.addEventListener('click', () => { const c = Math.floor(80*(state.shieldLevel+1)); if (state.gold>=c) { state.gold-=c; state.shieldLevel++; writeSave(state); $saveBadge.textContent='Saved'; $saveBadge.className='save-badge'; }});
+  $buyHeal.addEventListener('click', () => { const c = Math.floor(60*(state.healLevel+1)); if (state.gold>=c) { state.gold-=c; state.healLevel++; writeSave(state); $saveBadge.textContent='Saved'; $saveBadge.className='save-badge'; }});
+  $buyPierce.addEventListener('click', () => { if (state.pierceLevel >= MAX_PIERCE_LEVEL) return; const c = Math.floor(100*(state.pierceLevel+1)); if (state.gold>=c) { state.gold-=c; state.pierceLevel++; writeSave(state); $saveBadge.textContent='Saved'; $saveBadge.className='save-badge'; }});
+  $buyMulti.addEventListener('click', () => { if (state.multiLevel >= MAX_MULTI_LEVEL) return; const c = Math.floor(120*(state.multiLevel+1)); if (state.gold>=c) { state.gold-=c; state.multiLevel++; writeSave(state); $saveBadge.textContent='Saved'; $saveBadge.className='save-badge'; }});
+
+  // Buy towers (enter placing mode)
+  $buyTowerMG.addEventListener('click', () => enterPlacingMode('mg'));
+  $buyTowerCannon.addEventListener('click', () => enterPlacingMode('cannon'));
+  $buyTowerFreeze.addEventListener('click', () => enterPlacingMode('freeze'));
+
+  function enterPlacingMode(type) {
+    placingMode = true;
+    placingType = type;
+    $area.classList.add('placing');
+    $btnPlace.classList.add('active');
+    $btnPlace.textContent = `Placing ${TOWER_TYPES[type].name}...`;
+    $towerShop.classList.add('hidden-left');
+    state.showShop = false;
+  }
+
+  function exitPlacingMode() {
+    placingMode = false;
+    placingType = null;
+    $area.classList.remove('placing');
+    $btnPlace.classList.remove('active');
+    $btnPlace.textContent = 'Place Tower';
+  }
+
+  // Canvas click for placement
+  canvas.addEventListener('click', (e) => {
+    if (!placingMode || !placingType) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+    placeGhost.x = x; placeGhost.y = y;
+    placeGhost.valid = canPlaceTower(x, y);
+    if (placeGhost.valid) {
+      placeTower(placingType);
+      // Track tower count for cost escalation
+      state.towersBought[placingType] = (state.towersBought[placingType] || 0) + 1;
+      writeSave(state);
+      exitPlacingMode();
+    }
+  });
+
+  // Canvas mouse move for ghost
+  canvas.addEventListener('mousemove', (e) => {
+    if (!placingMode) return;
+    const rect = canvas.getBoundingClientRect();
+    placeGhost.x = (e.clientX - rect.left) * (canvas.width / rect.width);
+    placeGhost.y = (e.clientY - rect.top) * (canvas.height / rect.height);
+    placeGhost.valid = canPlaceTower(placeGhost.x, placeGhost.y);
+  });
+
+  // Right click / Escape to cancel
+  canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); exitPlacingMode(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') exitPlacingMode();
+  });
+
+  $btnNextWave.addEventListener('click', () => {
+    if (state.waveActive || state.gameOver) return;
+    state.waveComplete = false;
+    spawnWave();
+  });
+
+  // ==================== START ====================
+  // Force initial resize with retry for flex layout timing
+  resizeCanvas();
+  setTimeout(resizeCanvas, 50);
+  setTimeout(resizeCanvas, 200);
+  setTimeout(resizeCanvas, 500);
+  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('load', function() { setTimeout(resizeCanvas, 100); });
+  updateUI();
+  animFrame = requestAnimationFrame(gameLoop);
+
+})();
+</script>
+</body>
+</html>
